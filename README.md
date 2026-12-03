@@ -25,7 +25,13 @@ The feed builder:
 - verifies numeric prices, unique ordered timestamps, 15-minute duration and a complete 92/96/100-interval day;
 - encodes price order with fixed-width values so equal prices retain chronological order.
 
-The workflow checks hourly, but does not query Nord Pool when all required files already exist. Before 20:00 Aland/Finnish time it only requires today's file; from 20:00 onward it also requires tomorrow's file. A missing file is retried on the next hourly check. Source: [`scripts/update-se3-feed.mjs`](scripts/update-se3-feed.mjs). Workflow: [`.github/workflows/update-se3-feed.yml`](.github/workflows/update-se3-feed.yml).
+The publisher prepares tomorrow's file from **14:00 Aland/Finnish time**, giving it several hours to recover before midnight. The Shelly itself still starts downloading tomorrow's plan at **20:00**; existing installed scripts do not need updating. Complete existing files are validated and reused without querying Nord Pool again. Invalid or missing files are rebuilt, and expired files are pruned even when no new prices are needed.
+
+GitHub is scheduled to check hourly, with four additional afternoon/evening attempts. Transient Nord Pool requests and Git publication failures are retried within the same run. A successful run also verifies the **exact public URL used by installed Shellys**, including its date, complete interval count and published content. The verifier allows time for GitHub's CDN to stop serving a cached 404. From 20:00 onward, missing tomorrow prices make this check fail visibly instead of reporting a successful run.
+
+GitHub scheduled jobs can be delayed or dropped, so this is not a guaranteed hourly service. A long scheduling outage can still leave devices safely OFF until a valid current file is published. If this happens, run **Actions → Update SE3 price feed → Run workflow**; existing devices normally download a restored current-day file on their next five-minute retry. A backend feed repair does not require reinstalling scripts or deleting device settings.
+
+Source: [`scripts/update-se3-feed.mjs`](scripts/update-se3-feed.mjs). Public verifier: [`scripts/verify-se3-feed.mjs`](scripts/verify-se3-feed.mjs). Workflow: [`.github/workflows/update-se3-feed.yml`](.github/workflows/update-se3-feed.yml).
 
 The `prices` branch keeps the most recent 30 local calendar days plus a possible tomorrow file. It is a generated snapshot branch with a single current commit: each actual update replaces that snapshot instead of accumulating price-file history. The normal `main` branch and its source-code history are not rewritten.
 
@@ -121,6 +127,7 @@ Run local regression tests with Node.js:
 
 ```powershell
 node --test .\tests\shelly-nordpool-se3.test.js
+node --test .\tests\se3-feed.test.mjs
 ```
 
 Build the compact files manually with Node 22 or newer:
